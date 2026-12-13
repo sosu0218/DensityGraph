@@ -1,0 +1,58 @@
+name: Build DensityGraph
+
+# コードを push したときと、Actions 画面から手動で押したときに動く。
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  module_id: densitygraph
+  qmod_name: DensityGraph
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 実在の Quest mod の workflow と同じ部品を使う (LiveBoard で実証済み)。
+      - name: Setup ninja
+        uses: seanmiddleditch/gha-setup-ninja@v3
+
+      - name: Create ndkpath.txt
+        run: |
+          echo $ANDROID_NDK_HOME > ${GITHUB_WORKSPACE}/ndkpath.txt
+          cat ${GITHUB_WORKSPACE}/ndkpath.txt
+
+      # QPM を入れて、依存 (extern/) を復元して、NDK を解決する。
+      # このアクションは QPM v1 (qpm.json) 向け。publish はしない。
+      - name: Setup qpm
+        uses: Fernthedev/qpm-action@v1
+        with:
+          workflow_token: ${{ secrets.GITHUB_TOKEN }}
+          restore: true
+          cache: true
+          publish: false
+          resolve_ndk: true
+
+      # qpm.json の workspace.scripts.qmod (= scripts/createqmod.ps1) を実行。
+      # 中でビルドも走り、DensityGraph.qmod ができる想定。
+      - name: Build & Create Qmod
+        run: |
+          cd ${GITHUB_WORKSPACE}
+          qpm s qmod
+
+      - name: Upload qmod artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DensityGraph.qmod
+          path: ./DensityGraph.qmod
+          if-no-files-found: error
+
+      - name: Upload so artifact (for debugging)
+        uses: actions/upload-artifact@v4
+        with:
+          name: libdensitygraph.so
+          path: ./build/libdensitygraph.so
+          if-no-files-found: warn
